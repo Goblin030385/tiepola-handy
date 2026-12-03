@@ -115,6 +115,7 @@ const VK=v=>({'Royal Gala':'Gala','Pinot bianco':'Pinot Bianco'}[v]||v);
 const vcol=v=>(M&&M.vcol&&M.vcol[v])||VCOL[v]||VCOL[VK(v)]||'#888';
 /* ---------- Sprache ---------- */
 const TX={
+'An Hauptstation gesendet':['Inviato alla stazione principale','Sent to main station'],'warten auf Netz – werden automatisch gesendet':['in attesa di rete – invio automatico','waiting for network – sent automatically'],'mit Hauptstation verbunden':['collegato alla stazione principale','connected to main station'],'freigegeben':['approvato','approved'],'abgelehnt':['respinto','rejected'],'gesendet – wartet auf Freigabe':['inviato – in attesa di approvazione','sent – awaiting approval'],'Gespeichert – wird automatisch an die Hauptstation gesendet.':['Salvato – viene inviato automaticamente alla stazione principale.','Saved – sent automatically to the main station.'],'Jetzt abgleichen':['Sincronizza ora','Sync now'],'Als Datei senden':['Invia come file','Send as file'],
 'Kühlzellen':['Celle frigo','Cold rooms'],'Senden':['Invia','Send'],'Menü':['Menu','Menu'],'Bestand':['Giacenza','Stock'],'Letzte Messung':['Ultima misurazione','Last reading'],'noch keine':['nessuna','none yet'],'leer':['vuota','empty'],
 'Aus der Ernte für diese Zelle':['Dalla raccolta per questa cella','From the harvest for this room'],'Meine Eingaben':['Le mie registrazioni','My entries'],
 'Einlagern':['Immagazzina','Store'],'Auslagern':['Svuota','Remove'],'Messwerte':['Valori','Readings'],'Status':['Stato','Status'],'Kisten':['Bins','Bins'],
@@ -146,6 +147,15 @@ const TX={
 'Anleitung':['Istruzioni','Instructions'],
 'zuletzt eingelesen':['ultimo import','last import'],'Gerät':['Dispositivo','Device'],
 };
+const RELAY0="https://script.google.com/macros/s/AKfycbxkFdbhqGoZyIwLFtynLqRoS_BE8W9QbHIHtljqxRc-I_PiKkwBiIWK61XGdI60Pex-qw/exec";
+function relayUrl(){return (M&&M.relay)||RELAY0}
+let syBusy=false;
+async function autoSync(){if(!M||!M.user||syBusy)return;const u=relayUrl();if(!u||!/^https:/.test(u))return;if(navigator.onLine===false){render();return}syBusy=true;let ch=false;
+ try{if(M.queue.length){const ops=M.queue.slice();const p=changesPkg(ops);p.pid=ops[0].id+'-'+ops.length;const r=await fetch(u,{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'text/plain;charset=utf-8'}});const j=await r.json();
+   if(j&&j.ok){M.sent.unshift({at:new Date().toISOString(),ops,auto:true});M.sent.length=Math.min(M.sent.length,20);M.queue=M.queue.filter(o=>!ops.includes(o));ch=true;toast(T('An Hauptstation gesendet'))}}
+  const r2=await fetch(u+(u.includes('?')?'&':'?')+'u='+encodeURIComponent(M.user.id));const j2=await r2.json();
+  if(j2&&j2.status){const old=JSON.stringify(M.dec||{});M.dec=j2.status;if(JSON.stringify(M.dec)!==old)ch=true}M.lastSync=Date.now();M.relayOk=true}
+ catch(e){M.relayOk=false}finally{syBusy=false}save();if(!document.querySelector('.sheet'))render();else if(ch)setTimeout(()=>{if(!document.querySelector('.sheet'))render()},1500)}
 const T=s=>LANG==='de'||!TX[s]?s:TX[s][LANG==='it'?0:1];
 /* ---------- Speicher ---------- */
 function load(){try{const t=localStorage.getItem(LS);return t?JSON.parse(t):null}catch(e){return null}}
@@ -174,8 +184,8 @@ function apply(a){const c=cellOf(a.cell);if(!c)return 0;
  if(a.k==='status'){c.status=a.status;return 1}return 0}
 function act(a){a.id=uid();a.ts=Date.now();a.by=M.user.name;a.date=a.date||today();a.year=+a.date.slice(0,4);
  const n=apply(a);if(!n){toast(T('Kein freier Platz in dieser Zelle.'));return false}if(a.k==='in'||a.k==='out')a.n=n;
- M.queue.push({id:a.id,op:'act',col:'cellAct',act:a,rec:{id:a.id,year:a.year},desc:desc(a),ts:a.ts});save();
- toast(storeOK?T('Gespeichert. Mit „Senden“ an den PC schicken.'):T('Speichern auf diesem Gerät nicht möglich. Bitte die Datei in Chrome (Android) oder Safari öffnen – nicht in der Dateivorschau.'));return true}
+ M.queue.push({id:a.id,op:'act',col:'cellAct',act:a,rec:{id:a.id,year:a.year},desc:desc(a),ts:a.ts});save();setTimeout(autoSync,400);
+ toast(storeOK?(relayUrl()?T('Gespeichert – wird automatisch an die Hauptstation gesendet.'):T('Gespeichert. Mit „Senden“ an den PC schicken.')):T('Speichern auf diesem Gerät nicht möglich. Bitte die Datei in Chrome (Android) oder Safari öffnen – nicht in der Dateivorschau.'));return true}
 
 /* ===== Gemeinsame Zellen-Logik für Handy-Ansicht (App) und Handy-Datei: Plan, Auswahl, gezieltes Ein-/Auslagern ===== */
 const cgPos=k=>{const[x,y]=k.split(',').map(Number);return String.fromCharCode(65+x)+(y+1)};
@@ -229,7 +239,7 @@ function importText(txt,silent){let p;try{p=JSON.parse(txt)}catch(e){return toas
  else return toast(T('Diese Datei ist kein Paket der Hauptstation.'));
  if(!(user.perms||[]).includes('cells'))return toast(T('Diese Freigabe hat keine Rechte für Kühlzellen.'));
  const keepQ=M&&M.user&&M.user.id===user.id?M.queue:[];const keepS=M&&M.user&&M.user.id===user.id?M.sent:[];
- M={v:2,user,secret,master,issued,y:d.y,cells:d.cells,log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||null,status:d.status||['leer','Befüllung','geschlossen (CA/ULO)','geöffnet','Auslagerung'],farm:d.farm||'La Tiepola',queue:[],sent:keepS,imported:new Date().toISOString(),lang:LANG};
+ M={v:2,user,secret,master,issued,y:d.y,cells:d.cells,log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||null,status:d.status||['leer','Befüllung','geschlossen (CA/ULO)','geöffnet','Auslagerung'],farm:d.farm||'La Tiepola',relay:d.relay||'',dec:(M&&M.user&&M.user.id===user.id&&M.dec)||{},queue:[],sent:keepS,imported:new Date().toISOString(),lang:LANG};
  for(const o of keepQ){const a=o.act;if(apply(a))M.queue.push(o)}
  save();closeSheet();if(!silent){render();toast(T('Datenstand übernommen.'))}}
 function readFile(f){if(!f)return;toast(T('Datei wird gelesen …'));const done=t=>importText(String(t||''));try{if(f.text){f.text().then(done,()=>{const r=new FileReader();r.onload=()=>done(r.result);r.onerror=()=>toast(T('Datei konnte nicht gelesen werden.'));r.readAsText(f)});return}}catch(e){}const r=new FileReader();r.onload=()=>done(r.result);r.onerror=()=>toast(T('Datei konnte nicht gelesen werden.'));r.readAsText(f)}
@@ -242,7 +252,7 @@ async function send(again){const ops=again?(M.sent[0]||{}).ops||[]:M.queue.slice
  let dl=false;try{const u=URL.createObjectURL(new Blob([txt],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);dl=true}catch(e){}
  sheet(T('Senden'),`<p>${dl?esc(name):''}</p><p class="small">${esc(T('Oder diesen Text kopieren und senden:'))}</p><textarea id="tx" readonly>${esc(txt)}</textarea><button class="b" id="cp" type="button">${esc(T('Text kopieren'))}</button>`,T('Schließen'),s=>{$('#cp',s).onclick=async()=>{const t=$('#tx',s);t.select();try{await navigator.clipboard.writeText(txt)}catch(e){try{document.execCommand('copy')}catch(e2){}}toast(T('Kopiert – in eine Mail oder Nachricht an den PC einfügen.'))}},()=>true);done()}
 /* ---------- Oberfläche ---------- */
-function status(){const q=M.queue.length;return q?{c:'warn',t:q+' '+T('noch nicht gesendet – „Senden“ tippen')}:{c:'ok',t:T('alles gesendet')}}
+function status(){const q=M.queue.length;if(relayUrl())return q?{c:'warn',t:q+' '+T('warten auf Netz – werden automatisch gesendet')}:{c:'ok',t:T('mit Hauptstation verbunden')};return q?{c:'warn',t:q+' '+T('noch nicht gesendet – „Senden“ tippen')}:{c:'ok',t:T('alles gesendet')}}
 function render(){const A=$('#app');if(!storeOK&&!probe())storeOK=false;
  if(!M){A.innerHTML=`<div class="top"><div class="tt"><b>La Tiepola · ${esc(T('Kühlzellen'))}</b><span class="sy">${esc(T('Handy einrichten'))}</span></div><button class="hb" id="lg">${LANG.toUpperCase()}</button></div>
   <div class="con">${!storeOK?`<div class="warnbox">${esc(T('Speichern auf diesem Gerät nicht möglich. Bitte die Datei in Chrome (Android) oder Safari öffnen – nicht in der Dateivorschau.'))}</div>`:''}
@@ -251,14 +261,14 @@ function render(){const A=$('#app');if(!storeOK&&!probe())storeOK=false;
   <button class="b pri" id="imp">${esc(T('Datenstand einlesen'))}</button><button class="b" id="gd">${esc(T('Anleitung'))}</button></div>`;
   $('#imp').onclick=openImport;$('#lg').onclick=cycleLang;$('#gd').onclick=guide;return}
  const st=status();const cells=M.cells;idx=Math.max(0,Math.min(idx,cells.length-1));
- A.innerHTML=`<div class="top"><div class="tt"><b>${esc(T('Kühlzellen'))}</b><span class="sy ${st.c}" id="sy">${esc(st.t)}</span></div><button class="hb ${M.queue.length?'hot':''}" id="snd">${esc(T('Senden'))}${M.queue.length?' ('+M.queue.length+')':''}</button><button class="hb" id="mn" aria-label="${esc(T('Menü'))}">≡</button></div>
+ A.innerHTML=`<div class="top"><div class="tt"><b>${esc(T('Kühlzellen'))}</b><span class="sy ${st.c}" id="sy">${esc(st.t)}</span></div>${relayUrl()?'':`<button class="hb ${M.queue.length?'hot':''}" id="snd">${esc(T('Senden'))}${M.queue.length?' ('+M.queue.length+')':''}</button>`}<button class="hb" id="mn" aria-label="${esc(T('Menü'))}">≡</button></div>
  ${!storeOK?`<div class="warnbox" style="margin:8px">${esc(T('Speichern auf diesem Gerät nicht möglich. Bitte die Datei in Chrome (Android) oder Safari öffnen – nicht in der Dateivorschau.'))}</div>`:''}
  <div class="tabs">${cells.map((c,i)=>`<button data-i="${i}" class="${i===idx?'on':''}">${esc((String(c.name).match(/\d+/)||[c.name])[0])}</button>`).join('')}</div>
  <div class="track" id="tr">${cells.map(card).join('')}</div>`;
  const tr=$('#tr');const setTab=i=>{idx=i;$$('.tabs button').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));const t=$('.tabs button[data-i="'+i+'"]');if(t&&t.scrollIntoView)t.scrollIntoView({block:'nearest',inline:'center'})};
  requestAnimationFrame(()=>{tr.scrollLeft=idx*tr.clientWidth});let tm=null;tr.addEventListener('scroll',()=>{clearTimeout(tm);tm=setTimeout(()=>{const i=Math.round(tr.scrollLeft/Math.max(1,tr.clientWidth));if(i!==idx)setTab(i)},80)},{passive:true});
  $$('.tabs button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;setTab(i);tr.scrollLeft=i*tr.clientWidth});
- $('#snd').onclick=()=>send(false);$('#mn').onclick=menu;fitAll();
+ if($('#snd'))$('#snd').onclick=()=>send(false);$('#mn').onclick=menu;fitAll();
  tr.onclick=e=>{const b=e.target.closest('[data-a],[data-h]');if(!b||b.disabled)return;const card=b.closest('[data-cid]');const cid=card.dataset.cid;
   if(b.dataset.a==='clr'){selOf(cid).clear();$$('.cg .sel',card).forEach(x=>x.classList.remove('sel'));return refSel(card,cellOf(cid))}
   if(b.dataset.h){if(!selOf(cid).size)return toast(T('Zuerst die Stapel im Plan wählen, in die eingelagert wird.'));const p=pendOf(cid).find(x=>x.h===b.dataset.h);return fIn(cid,p)}({in:fIn,out:fOut,log:fLog,status:fSt})[b.dataset.a](cid)};
@@ -267,7 +277,7 @@ const SEL={};const selOf=id=>SEL[id]||(SEL[id]=new Set());
 function selBar(c){const ks=[...selOf(c.id)];if(!ks.length)return`<p class="hint">${esc(T('Stapel im Plan antippen – leer oder belegt. Lange drücken und wischen wählt mehrere.'))}</p>`;const I=selInfo(c,ks);return`<div class="selb"><div><b>${ks.length}</b> ${esc(T('Plätze'))} · <b>${fmt(I.n)}</b> ${esc(T('Kisten'))} · ${esc(T('frei'))} <b>${fmt(I.free)}</b><br><small>${esc(cgPosList(ks))}</small></div><button class="xb" data-a="clr" aria-label="x">✕</button></div>`}
 function refSel(card,c){const ks=[...selOf(c.id)];const I=selInfo(c,ks);$('.selw',card).innerHTML=selBar(c);$('[data-a="in"]',card).disabled=!(ks.length&&I.free);$('[data-a="out"]',card).disabled=!(ks.length&&I.n)}
 function card(c){const st=cellStock(c),f=cellFill(c),cp=cellCap(c)||1,L=lastLog(c.id),P=pendOf(c.id);const ks=[...selOf(c.id)];const I=selInfo(c,ks);
- const mine=[...M.queue.map(o=>({o,s:'warn',t:T('noch nicht gesendet')})),...M.sent.flatMap(s=>s.ops.map(o=>({o,s:'mut',t:T('gesendet – Freigabe am PC')})))].filter(x=>x.o.act&&(x.o.act.cell===c.id||x.o.act.to===c.id)).slice(0,8);
+ const mine=[...M.queue.map(o=>({o,s:'warn',t:T('noch nicht gesendet')})),...M.sent.flatMap(s=>s.ops.map(o=>{const d=(M.dec||{})[o.id];return d==='übernommen'?{o,s:'ok',t:T('freigegeben')}:d==='abgelehnt'?{o,s:'bad',t:T('abgelehnt')}:{o,s:'mut',t:relayUrl()?T('gesendet – wartet auf Freigabe'):T('gesendet – Freigabe am PC')}}))].filter(x=>x.o.act&&(x.o.act.cell===c.id||x.o.act.to===c.id)).slice(0,8);
  return`<section class="card" data-cid="${esc(c.id)}"><div><div class="cmhd"><h2>${esc(String(c.name).replace(/\s*·\s*(.+)$/,' ($1)'))}</h2><span class="pill">${esc(c.status||T('leer'))}</span><span class="fl"><b>${fmt(f)}</b> / ${fmt(cp)} ${esc(T('Kisten'))}</span></div><i class="thin"><em style="width:${Math.min(100,f/cp*100)}%"></em></i></div>
  <div class="plan">${cgHTML(c,selOf(c.id),(M.ent||{})[c.id])}</div><div class="selw">${selBar(c)}</div>
  <div class="acts"><button class="b pri" data-a="in" ${ks.length&&I.free?'':'disabled'}>${esc(T('Einlagern'))}</button><button class="b pri2" data-a="out" ${ks.length&&I.n?'':'disabled'}>${esc(T('Auslagern'))}</button><button class="b" data-a="log">${esc(T('Messwerte'))}</button><button class="b" data-a="status">${esc(T('Status'))}</button></div>
@@ -312,8 +322,8 @@ function fSt(cid){const c=cellOf(cid);sheet(c.name+' · '+T('Status'),`<div clas
   s=>{const st=chVal(s,'st');if(!st||st===c.status)return false;return act({k:'status',cell:cid,status:st})})}
 function openImport(){sheet(T('Datenstand einlesen'),`<label class="b pri filebtn">${esc(T('Paket-Datei wählen'))}<input type="file" id="pf" accept=".json,application/json,text/plain,application/octet-stream,*/*"></label><div class="lab">${esc(T('oder Text einfügen'))}</div><textarea id="pt"></textarea>`,T('Einlesen'),s=>{bindFile($('#pf',s))},s=>{const t=$('#pt',s).value.trim();if(!t)return false;importText(t);return false})}
 function cycleLang(){LANG=LANG==='de'?'it':LANG==='it'?'en':'de';try{localStorage.setItem(LS+'-lang',LANG)}catch(e){}if(M){M.lang=LANG;save()}render()}
-function menu(){sheet(T('Menü'),`<button class="b" type="button" id="m1">${esc(T('Datenstand einlesen'))}</button><button class="b" type="button" id="m2" ${M.sent.length?'':'disabled'}>${esc(T('Nochmals senden'))}</button><button class="b" type="button" id="m3">${esc(T('Sprache'))}: ${LANG.toUpperCase()}</button><button class="b" type="button" id="m4">${esc(T('Anleitung'))}</button>
- <p class="small muted">${esc(T('Gerät'))}: ${esc(M.user.name)} · ${esc(T('zuletzt eingelesen'))}: ${M.issued?new Date(M.issued).toLocaleString('de-DE'):'–'}</p>`,T('Schließen'),s=>{$('#m1',s).onclick=openImport;$('#m2',s).onclick=()=>{closeSheet();send(true)};$('#m3',s).onclick=()=>{closeSheet();cycleLang()};$('#m4',s).onclick=guide},()=>true)}
+function menu(){sheet(T('Menü'),`${relayUrl()?`<button class="b pri" type="button" id="m0">${esc(T('Jetzt abgleichen'))}</button><button class="b" type="button" id="m5" ${M.queue.length?'':'disabled'}>${esc(T('Als Datei senden'))}</button>`:''}<button class="b" type="button" id="m1">${esc(T('Datenstand einlesen'))}</button><button class="b" type="button" id="m2" ${M.sent.length?'':'disabled'}>${esc(T('Nochmals senden'))}</button><button class="b" type="button" id="m3">${esc(T('Sprache'))}: ${LANG.toUpperCase()}</button><button class="b" type="button" id="m4">${esc(T('Anleitung'))}</button>
+ <p class="small muted">${esc(T('Gerät'))}: ${esc(M.user.name)} · ${esc(T('zuletzt eingelesen'))}: ${M.issued?new Date(M.issued).toLocaleString('de-DE'):'–'}</p>`,T('Schließen'),s=>{if($('#m0',s))$('#m0',s).onclick=()=>{closeSheet();autoSync()};if($('#m5',s))$('#m5',s).onclick=()=>{closeSheet();send(false)};$('#m1',s).onclick=openImport;$('#m2',s).onclick=()=>{closeSheet();send(true)};$('#m3',s).onclick=()=>{closeSheet();cycleLang()};$('#m4',s).onclick=guide},()=>true)}
 
 const GUIDE={de:`<h3>A · Einrichten (einmalig, am PC)</h3><ol>
 <li>Am PC die App „La Tiepola · Obstbau“ öffnen und links auf <b>„Zugriff &amp; Sync“</b> klicken.</li>
@@ -369,6 +379,7 @@ storeOK=probe();M=load();if(M&&M.lang)LANG=M.lang;
 render();
 if(/^https?:/.test(location.protocol)&&'serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js')}catch(e){}}else{const mf=document.getElementById('mf');if(mf)mf.remove()}
 window.addEventListener('pagehide',save);
+addEventListener('online',()=>autoSync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});setInterval(autoSync,45000);setTimeout(autoSync,800);
 </script>
 </body>
 </html>
