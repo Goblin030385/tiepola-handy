@@ -150,10 +150,16 @@ const TX={
 const RELAY0="https://script.google.com/macros/s/AKfycbxkFdbhqGoZyIwLFtynLqRoS_BE8W9QbHIHtljqxRc-I_PiKkwBiIWK61XGdI60Pex-qw/exec";
 function relayUrl(){return (M&&M.relay)||RELAY0}
 let syBusy=false;
+function standKey(){return 'k'+hmac(M.secret,'stand').slice(0,32)}
+async function gunB64(b){const bin=atob(b);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
+function applyStand(d,ts){const q=M.queue.slice();const pend=M.sent.flatMap(s=>s.ops).filter(o=>!(M.dec||{})[o.id]);
+ Object.assign(M,{y:d.y,cells:d.cells,log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||M.vcol,status:d.status||M.status,farm:d.farm||M.farm,relay:d.relay||M.relay,issued:new Date(+String(ts).slice(1)).toISOString(),standTs:ts});
+ M.queue=[];for(const o of q){if(o.act&&apply(o.act))M.queue.push(o)}for(const o of pend)if(o.act)apply(o.act);save()}
 async function autoSync(){if(!M||!M.user||syBusy)return;const u=relayUrl();if(!u||!/^https:/.test(u))return;if(navigator.onLine===false){render();return}syBusy=true;let ch=false;
  try{if(M.queue.length){const ops=M.queue.slice();const p=changesPkg(ops);p.pid=ops[0].id+'-'+ops.length;const r=await fetch(u,{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'text/plain;charset=utf-8'}});const j=await r.json();
    if(j&&j.ok){M.sent.unshift({at:new Date().toISOString(),ops,auto:true});M.sent.length=Math.min(M.sent.length,20);M.queue=M.queue.filter(o=>!ops.includes(o));ch=true;toast(T('An Hauptstation gesendet'))}}
-  const r2=await fetch(u+(u.includes('?')?'&':'?')+'u='+encodeURIComponent(M.user.id));const j2=await r2.json();
+  const canStand=typeof DecompressionStream!=='undefined'&&!document.querySelector('.sheet');const r2=await fetch(u+(u.includes('?')?'&':'?')+'u='+encodeURIComponent(M.user.id)+(canStand?'&k='+standKey()+'&t='+encodeURIComponent(M.standTs||''):''));const j2=await r2.json();
+  if(j2&&j2.stand&&j2.stand.d&&canStand&&!document.querySelector('.sheet')){try{const d=JSON.parse(await gunB64(j2.stand.d));applyStand(d,j2.stand.ts);ch=true}catch(e){}}
   if(j2&&j2.status){const old=JSON.stringify(M.dec||{});M.dec=j2.status;if(JSON.stringify(M.dec)!==old)ch=true}M.lastSync=Date.now();M.relayOk=true}
  catch(e){M.relayOk=false}finally{syBusy=false}save();if(!document.querySelector('.sheet'))render();else if(ch)setTimeout(()=>{if(!document.querySelector('.sheet'))render()},1500)}
 const T=s=>LANG==='de'||!TX[s]?s:TX[s][LANG==='it'?0:1];
@@ -252,7 +258,7 @@ async function send(again){const ops=again?(M.sent[0]||{}).ops||[]:M.queue.slice
  let dl=false;try{const u=URL.createObjectURL(new Blob([txt],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);dl=true}catch(e){}
  sheet(T('Senden'),`<p>${dl?esc(name):''}</p><p class="small">${esc(T('Oder diesen Text kopieren und senden:'))}</p><textarea id="tx" readonly>${esc(txt)}</textarea><button class="b" id="cp" type="button">${esc(T('Text kopieren'))}</button>`,T('Schließen'),s=>{$('#cp',s).onclick=async()=>{const t=$('#tx',s);t.select();try{await navigator.clipboard.writeText(txt)}catch(e){try{document.execCommand('copy')}catch(e2){}}toast(T('Kopiert – in eine Mail oder Nachricht an den PC einfügen.'))}},()=>true);done()}
 /* ---------- Oberfläche ---------- */
-function status(){const q=M.queue.length;if(relayUrl())return q?{c:'warn',t:q+' '+T('warten auf Netz – werden automatisch gesendet')}:{c:'ok',t:T('mit Hauptstation verbunden')};return q?{c:'warn',t:q+' '+T('noch nicht gesendet – „Senden“ tippen')}:{c:'ok',t:T('alles gesendet')}}
+function status(){const q=M.queue.length;if(relayUrl())return q?{c:'warn',t:q+' '+T('warten auf Netz – werden automatisch gesendet')}:{c:'ok',t:T('mit Hauptstation verbunden')+(M.standTs?' · '+new Date(+String(M.standTs).slice(1)).toLocaleTimeString(LANG==='it'?'it-IT':'de-DE',{hour:'2-digit',minute:'2-digit'}):'')};return q?{c:'warn',t:q+' '+T('noch nicht gesendet – „Senden“ tippen')}:{c:'ok',t:T('alles gesendet')}}
 function render(){const A=$('#app');if(!storeOK&&!probe())storeOK=false;
  if(!M){A.innerHTML=`<div class="top"><div class="tt"><b>La Tiepola · ${esc(T('Kühlzellen'))}</b><span class="sy">${esc(T('Handy einrichten'))}</span></div><button class="hb" id="lg">${LANG.toUpperCase()}</button></div>
   <div class="con">${!storeOK?`<div class="warnbox">${esc(T('Speichern auf diesem Gerät nicht möglich. Bitte die Datei in Chrome (Android) oder Safari öffnen – nicht in der Dateivorschau.'))}</div>`:''}
@@ -379,7 +385,7 @@ storeOK=probe();M=load();if(M&&M.lang)LANG=M.lang;
 render();
 if(/^https?:/.test(location.protocol)&&'serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js')}catch(e){}}else{const mf=document.getElementById('mf');if(mf)mf.remove()}
 window.addEventListener('pagehide',save);
-addEventListener('online',()=>autoSync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});setInterval(autoSync,45000);setTimeout(autoSync,800);
+addEventListener('online',()=>autoSync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});setInterval(autoSync,30000);setTimeout(autoSync,800);
 </script>
 </body>
 </html>
