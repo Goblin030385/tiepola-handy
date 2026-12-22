@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1f4d2b" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1511" media="(prefers-color-scheme: dark)"><meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kühlzellen">
@@ -58,7 +60,7 @@ h2{margin:0;font-size:30px;line-height:1.1}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sf{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}
 .back{width:48px;height:48px;border-radius:12px;border:1px solid #ffffff55;background:#ffffff1a;color:#fff;font-size:30px;line-height:1;flex:none}
-#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#14201a;color:#fff;padding:12px 18px;border-radius:12px;display:none;z-index:99;max-width:92vw;text-align:center;font-size:16px}
+#toast{width:max-content;position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#14201a;color:#fff;padding:12px 18px;border-radius:12px;display:none;z-index:99;max-width:92vw;text-align:center;font-size:16px}
 .warnbox{background:var(--warnbg);border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:15px}
 textarea{width:100%;min-height:160px;font-size:13px;border-radius:10px;border:1px solid var(--line);padding:8px;background:var(--bg);color:var(--ink)}
 .cg{display:grid;gap:3px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.cg.painting{touch-action:none}
@@ -115,6 +117,7 @@ const VK=v=>({'Royal Gala':'Gala','Pinot bianco':'Pinot Bianco'}[v]||v);
 const vcol=v=>(M&&M.vcol&&M.vcol[v])||VCOL[v]||VCOL[VK(v)]||'#888';
 /* ---------- Sprache ---------- */
 const TX={
+'Freigabe nicht mehr gültig – bitte im Büro melden':['Autorizzazione non più valida – contattare l’ufficio','Access no longer valid – please contact the office'],
 'An Hauptstation gesendet':['Inviato alla stazione principale','Sent to main station'],'warten auf Netz – werden automatisch gesendet':['in attesa di rete – invio automatico','waiting for network – sent automatically'],'mit Hauptstation verbunden':['collegato alla stazione principale','connected to main station'],'freigegeben':['approvato','approved'],'abgelehnt':['respinto','rejected'],'gesendet – wartet auf Freigabe':['inviato – in attesa di approvazione','sent – awaiting approval'],'Gespeichert – wird automatisch an die Hauptstation gesendet.':['Salvato – viene inviato automaticamente alla stazione principale.','Saved – sent automatically to the main station.'],'Jetzt abgleichen':['Sincronizza ora','Sync now'],'Als Datei senden':['Invia come file','Send as file'],
 'Kühlzellen':['Celle frigo','Cold rooms'],'Senden':['Invia','Send'],'Menü':['Menu','Menu'],'Bestand':['Giacenza','Stock'],'Letzte Messung':['Ultima misurazione','Last reading'],'noch keine':['nessuna','none yet'],'leer':['vuota','empty'],
 'Aus der Ernte für diese Zelle':['Dalla raccolta per questa cella','From the harvest for this room'],'Meine Eingaben':['Le mie registrazioni','My entries'],
@@ -155,12 +158,19 @@ async function gunB64(b){const bin=atob(b);const u=new Uint8Array(bin.length);fo
 function applyStand(d,ts){const q=M.queue.slice();const pend=M.sent.flatMap(s=>s.ops).filter(o=>!(M.dec||{})[o.id]);
  Object.assign(M,{y:d.y,cells:d.cells,log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||M.vcol,status:d.status||M.status,farm:d.farm||M.farm,relay:d.relay||M.relay,issued:new Date(+String(ts).slice(1)).toISOString(),standTs:ts});
  M.queue=[];for(const o of q){if(o.act&&apply(o.act))M.queue.push(o)}for(const o of pend)if(o.act)apply(o.act);save()}
+let syAuth=true;
 async function autoSync(){if(!M||!M.user||syBusy)return;const u=relayUrl();if(!u||!/^https:/.test(u))return;if(navigator.onLine===false){render();return}syBusy=true;let ch=false;
- try{if(M.queue.length){const ops=M.queue.slice();const p=changesPkg(ops);p.pid=ops[0].id+'-'+ops.length;const r=await fetch(u,{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'text/plain;charset=utf-8'}});const j=await r.json();
-   if(j&&j.ok){M.sent.unshift({at:new Date().toISOString(),ops,auto:true});M.sent.length=Math.min(M.sent.length,20);M.queue=M.queue.filter(o=>!ops.includes(o));ch=true;toast(T('An Hauptstation gesendet'))}}
-  const canStand=typeof DecompressionStream!=='undefined'&&!document.querySelector('.sheet');const r2=await fetch(u+(u.includes('?')?'&':'?')+'u='+encodeURIComponent(M.user.id)+(canStand?'&k='+standKey()+'&t='+encodeURIComponent(M.standTs||''):''));const j2=await r2.json();
-  if(j2&&j2.stand&&j2.stand.d&&canStand&&!document.querySelector('.sheet')){try{const d=JSON.parse(await gunB64(j2.stand.d));applyStand(d,j2.stand.ts);ch=true}catch(e){}}
-  if(j2&&j2.status){const old=JSON.stringify(M.dec||{});M.dec=j2.status;if(JSON.stringify(M.dec)!==old)ch=true}M.lastSync=Date.now();M.relayOk=true}
+ try{while(M.queue.length){const ops=M.queue.slice(0,40);const p=changesPkg(ops);p.pid=ops[0].id+'-'+ops.length;p.k=standKey();const r=await fetch(u,{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'text/plain;charset=utf-8'}});const j=await r.json();
+   if(!(j&&j.ok)){if(j&&j.grund==='freigabe')syAuth=false;break}
+   M.sent.unshift({at:new Date().toISOString(),ops,auto:true});M.sent.length=Math.min(M.sent.length,20);M.queue=M.queue.filter(o=>!ops.includes(o));save();ch=true;toast(T('An Hauptstation gesendet'))}
+  const canStand=typeof DecompressionStream!=='undefined';
+  for(let pass=0;pass<2;pass++){const free=canStand&&!document.querySelector('.sheet');const r2=await fetch(u+(u.includes('?')?'&':'?')+'u='+encodeURIComponent(M.user.id)+'&k='+standKey()+'&t='+encodeURIComponent(free?(M.standTs||''):'z'));const j2=await r2.json();
+   if(j2&&j2.ok===false){syAuth=j2.grund!=='freigabe';break}syAuth=true;let again=false;
+   /* zuerst Entscheidungen, dann Datenstand – sonst würden freigegebene Kisten doppelt gezeigt */
+   if(j2&&j2.status){const old=M.dec||{};for(const k in j2.status)if(j2.status[k]!==old[k]){ch=true;if(j2.status[k]==='abgelehnt')again=true}M.dec=j2.status}
+   if(j2&&j2.stand&&j2.stand.d&&free&&!document.querySelector('.sheet')){try{const d=JSON.parse(await gunB64(j2.stand.d));applyStand(d,j2.stand.ts);ch=true;again=false}catch(e){}}
+   if(again&&free){M.standTs='';continue}break}
+  M.lastSync=Date.now();M.relayOk=true}
  catch(e){M.relayOk=false}finally{syBusy=false}save();if(!document.querySelector('.sheet'))render();else if(ch)setTimeout(()=>{if(!document.querySelector('.sheet'))render()},1500)}
 const T=s=>LANG==='de'||!TX[s]?s:TX[s][LANG==='it'?0:1];
 /* ---------- Speicher ---------- */
@@ -235,7 +245,7 @@ function cgFit(wrap,c,card){const g=wrap&&wrap.querySelector('.cg');if(!g||!card
  g.style.setProperty('--cs',s+'px');g.style.gridTemplateColumns=`${lab}px repeat(${c.w},${s}px)`;wrap.classList.toggle('scroll',scroll);wrap.style.maxHeight=scroll?Math.max(240,card.clientHeight-24)+'px':''}
 
 const lastLog=cid=>M.log.filter(l=>l.cell===cid).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')))[0];
-function pendOf(cid){const used={};for(const o of[...M.queue,...M.sent.flatMap(s=>s.ops)])if(o.act&&o.act.k==='in'&&o.act.h)used[o.act.h]=(used[o.act.h]||0)+(+o.act.n);return((M.pend||{})[cid]||[]).map(p=>({...p,rest:p.rest-(used[p.h]||0)})).filter(p=>p.rest>0)}
+function pendOf(cid){const used={};for(const o of[...M.queue,...M.sent.flatMap(s=>s.ops).filter(o=>!(M.dec||{})[o.id])])if(o.act&&o.act.k==='in'&&o.act.h)used[o.act.h]=(used[o.act.h]||0)+(+o.act.n);return((M.pend||{})[cid]||[]).map(p=>({...p,rest:p.rest-(used[p.h]||0)})).filter(p=>p.rest>0)}
 /* ---------- Paket einlesen / Änderungen senden ---------- */
 function importText(txt,silent){let p;try{p=JSON.parse(txt)}catch(e){return toast(T('Diese Datei ist kein Paket der Hauptstation.'))}
  let user,secret,master,issued,d;
@@ -258,7 +268,7 @@ async function send(again){const ops=again?(M.sent[0]||{}).ops||[]:M.queue.slice
  let dl=false;try{const u=URL.createObjectURL(new Blob([txt],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);dl=true}catch(e){}
  sheet(T('Senden'),`<p>${dl?esc(name):''}</p><p class="small">${esc(T('Oder diesen Text kopieren und senden:'))}</p><textarea id="tx" readonly>${esc(txt)}</textarea><button class="b" id="cp" type="button">${esc(T('Text kopieren'))}</button>`,T('Schließen'),s=>{$('#cp',s).onclick=async()=>{const t=$('#tx',s);t.select();try{await navigator.clipboard.writeText(txt)}catch(e){try{document.execCommand('copy')}catch(e2){}}toast(T('Kopiert – in eine Mail oder Nachricht an den PC einfügen.'))}},()=>true);done()}
 /* ---------- Oberfläche ---------- */
-function status(){const q=M.queue.length;if(relayUrl())return q?{c:'warn',t:q+' '+T('warten auf Netz – werden automatisch gesendet')}:{c:'ok',t:T('mit Hauptstation verbunden')+(M.standTs?' · '+new Date(+String(M.standTs).slice(1)).toLocaleTimeString(LANG==='it'?'it-IT':'de-DE',{hour:'2-digit',minute:'2-digit'}):'')};return q?{c:'warn',t:q+' '+T('noch nicht gesendet – „Senden“ tippen')}:{c:'ok',t:T('alles gesendet')}}
+function status(){const q=M.queue.length;if(relayUrl()&&!syAuth)return{c:'warn',t:T('Freigabe nicht mehr gültig – bitte im Büro melden')};if(relayUrl())return q?{c:'warn',t:q+' '+T('warten auf Netz – werden automatisch gesendet')}:{c:'ok',t:T('mit Hauptstation verbunden')+(M.standTs?' · '+new Date(+String(M.standTs).slice(1)).toLocaleTimeString(LANG==='it'?'it-IT':'de-DE',{hour:'2-digit',minute:'2-digit'}):'')};return q?{c:'warn',t:q+' '+T('noch nicht gesendet – „Senden“ tippen')}:{c:'ok',t:T('alles gesendet')}}
 function render(){const A=$('#app');if(!storeOK&&!probe())storeOK=false;
  if(!M){A.innerHTML=`<div class="top"><div class="tt"><b>La Tiepola · ${esc(T('Kühlzellen'))}</b><span class="sy">${esc(T('Handy einrichten'))}</span></div><button class="hb" id="lg">${LANG.toUpperCase()}</button></div>
   <div class="con">${!storeOK?`<div class="warnbox">${esc(T('Speichern auf diesem Gerät nicht möglich. Bitte die Datei in Chrome (Android) oder Safari öffnen – nicht in der Dateivorschau.'))}</div>`:''}
