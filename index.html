@@ -116,7 +116,7 @@ const te=new TextEncoder();
 function hmac(key,msg){let k=te.encode(key);if(k.length>64)k=sha256(k);const kp=new Uint8Array(64);kp.set(k);const ip=kp.map(x=>x^0x36),op=kp.map(x=>x^0x5c);const m=te.encode(msg);const a=new Uint8Array(64+m.length);a.set(ip);a.set(m,64);const ih=sha256(a);const b=new Uint8Array(96);b.set(op);b.set(ih,64);return[...sha256(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const VCOL={'Royal Gala':'#e0283c','Pinot bianco':'#4f9d3a','Samboa':'#795548','Vuoto (ex Golden)':'#d8d2c6','Granny Smith':'#3cbf3c','Gala':'#e0283c','Golden Delicious':'#f2b705','Fuji':'#8a3fd6','Crimson Snow':'#1f78e6','Inored Story':'#8c1414','Dallago':'#f59a7c','Pink Lady':'#f07aa6','Pinot Bianco':'#4f9d3a','Braeburn':'#d96c00','Morgenduft':'#18b8b8','Red Moon':'#2a3bd0','Diverse/Prove':'#9f7fff','Unbekannt':'#a9ada5','Red Chief':'#b3122e','Jonathan':'#c2410c','RM-1':'#2a3bd0','RS-1':'#5b6bf0','Kiku':'#a259e6','Vuoto':'#d8d2c6','Ind. Golden':'#c9a227','Ind. Gala':'#b85c66','Ind. Granny':'#6aa86a','Ind. Fuji':'#9b7bb8','Ind. Crimson':'#5f8fc4','Ind. Misto':'#9a8f7a','Ind. Pink':'#d79bb3','Stayman Winesap':'#7d1f2e','Gemischt (Fuji/Dallago/Pink Lady)':'#b48a6a','Industrie':'#8d8574'};
 const LS='tiepola-handy-v2';
-const AV=7; /* App-Stand: nach einem Update wird der Datenstand neu geholt */
+const AV=8; /* App-Stand: nach einem Update wird der Datenstand neu geholt */
 let M=null,LANG='de',idx=0,storeOK=true;
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -329,7 +329,7 @@ const views=()=>Object.keys(VW).filter(k=>(M.user.perms||[]).includes(VW[k][0]))
 function navHTML(){const vs=views();return vs.length<2?'':`<nav class="nav">${vs.map(k=>`<button type="button" data-vw="${k}" class="${M.view===k?'on':''}" ${M.view===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${VW[k][2]}</svg>${esc(T(VW[k][1]))}</button>`).join('')}</nav>`}
 function bindNav(){$$('[data-vw]').forEach(b=>b.onclick=()=>{if(M.view===b.dataset.vw)return;M.view=b.dataset.vw;save();render()})}
 const FS={harv:new Set(),spray:new Set()},FI={harv:0,spray:0},FY={};
-const fBlocks=()=>M.fb||[];
+const fBlocks=()=>M.fb&&M.fb.length?M.fb:(M.blocks||[]).filter(b=>b.k);
 const fSel=v=>fBlocks().filter(b=>FS[v].has(b.k));
 const waitOf=(b,d)=>(b.w||[]).filter(w=>w[0]<=d&&w[1]>d).sort((x,y)=>y[1].localeCompare(x[1]))[0];
 const openActs=k=>[...M.queue,...M.sent.flatMap(s=>s.ops).filter(o=>!(M.dec||{})[o.id])].map(o=>o.act).filter(a=>a&&a.k===k);
