@@ -116,6 +116,7 @@ const te=new TextEncoder();
 function hmac(key,msg){let k=te.encode(key);if(k.length>64)k=sha256(k);const kp=new Uint8Array(64);kp.set(k);const ip=kp.map(x=>x^0x36),op=kp.map(x=>x^0x5c);const m=te.encode(msg);const a=new Uint8Array(64+m.length);a.set(ip);a.set(m,64);const ih=sha256(a);const b=new Uint8Array(96);b.set(op);b.set(ih,64);return[...sha256(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const VCOL={'Royal Gala':'#e0283c','Pinot bianco':'#4f9d3a','Samboa':'#795548','Vuoto (ex Golden)':'#d8d2c6','Granny Smith':'#3cbf3c','Gala':'#e0283c','Golden Delicious':'#f2b705','Fuji':'#8a3fd6','Crimson Snow':'#1f78e6','Inored Story':'#8c1414','Dallago':'#f59a7c','Pink Lady':'#f07aa6','Pinot Bianco':'#4f9d3a','Braeburn':'#d96c00','Morgenduft':'#18b8b8','Red Moon':'#2a3bd0','Diverse/Prove':'#9f7fff','Unbekannt':'#a9ada5','Red Chief':'#b3122e','Jonathan':'#c2410c','RM-1':'#2a3bd0','RS-1':'#5b6bf0','Kiku':'#a259e6','Vuoto':'#d8d2c6','Ind. Golden':'#c9a227','Ind. Gala':'#b85c66','Ind. Granny':'#6aa86a','Ind. Fuji':'#9b7bb8','Ind. Crimson':'#5f8fc4','Ind. Misto':'#9a8f7a','Ind. Pink':'#d79bb3','Stayman Winesap':'#7d1f2e','Gemischt (Fuji/Dallago/Pink Lady)':'#b48a6a','Industrie':'#8d8574'};
 const LS='tiepola-handy-v2';
+const AV=7; /* App-Stand: nach einem Update wird der Datenstand neu geholt */
 let M=null,LANG='de',idx=0,storeOK=true;
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -168,7 +169,7 @@ let syBusy=false;
 function standKey(){return 'k'+hmac(M.secret,'stand').slice(0,32)}
 async function gunB64(b){const bin=atob(b);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}
 function applyStand(d,ts){const q=M.queue.slice();const pend=M.sent.flatMap(s=>s.ops).filter(o=>!(M.dec||{})[o.id]);
- if(d.user&&d.user.id===M.user.id)M.user=d.user;Object.assign(M,{dests:d.dests||[],sp:d.sp||null,y:d.y,cells:d.cells||[],log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||M.vcol,status:d.status||M.status,farm:d.farm||M.farm,relay:d.relay||M.relay,issued:new Date(+String(ts).slice(1)).toISOString(),standTs:ts});
+ if(d.user&&d.user.id===M.user.id)M.user=d.user;Object.assign(M,{av:AV,fb:d.fb||[],dests:d.dests||[],sp:d.sp||null,y:d.y,cells:d.cells||[],log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||M.vcol,status:d.status||M.status,farm:d.farm||M.farm,relay:d.relay||M.relay,issued:new Date(+String(ts).slice(1)).toISOString(),standTs:ts});
  M.queue=[];for(const o of q){if(o.act&&apply(o.act))M.queue.push(o)}for(const o of pend)if(o.act)apply(o.act);save()}
 let syAuth=true;
 async function autoSync(){if(!M||!M.user||syBusy)return;const u=relayUrl();if(!u||!/^https:/.test(u))return;if(navigator.onLine===false){render();return}syBusy=true;let ch=false;
@@ -271,7 +272,7 @@ function importText(txt,silent){let p;try{p=JSON.parse(txt)}catch(e){return toas
  else return toast(T('Diese Datei ist kein Paket der Hauptstation.'));
  if(!(user.perms||[]).some(p=>['cells','harvest','treat'].includes(p)))return toast(T('Diese Freigabe hat keine Rechte für die Handy-App.'));
  const keepQ=M&&M.user&&M.user.id===user.id?M.queue:[];const keepS=M&&M.user&&M.user.id===user.id?M.sent:[];
- M={v:2,user,secret,master,issued,y:d.y,dests:d.dests||[],sp:d.sp||null,view:(M&&M.view)||'',cells:d.cells||[],log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||null,status:d.status||['leer','Befüllung','geschlossen (CA/ULO)','geöffnet','Auslagerung'],farm:d.farm||'La Tiepola',relay:d.relay||'',dec:(M&&M.user&&M.user.id===user.id&&M.dec)||{},queue:[],sent:keepS,imported:new Date().toISOString(),lang:LANG};
+ M={av:AV,fb:d.fb||[],v:2,user,secret,master,issued,y:d.y,dests:d.dests||[],sp:d.sp||null,view:(M&&M.view)||'',cells:d.cells||[],log:d.log||[],binLocs:d.binLocs||[],vars:d.vars||[],lots:d.lots||{},pend:d.pend||{},blocks:d.blocks||[],ent:d.ent||{},vcol:d.vcol||null,status:d.status||['leer','Befüllung','geschlossen (CA/ULO)','geöffnet','Auslagerung'],farm:d.farm||'La Tiepola',relay:d.relay||'',dec:(M&&M.user&&M.user.id===user.id&&M.dec)||{},queue:[],sent:keepS,imported:new Date().toISOString(),lang:LANG};
  for(const o of keepQ){const a=o.act;if(apply(a))M.queue.push(o)}
  save();closeSheet();if(!silent){render();toast(T('Datenstand übernommen.'))}}
 function readFile(f){if(!f)return;toast(T('Datei wird gelesen …'));const done=t=>importText(String(t||''));try{if(f.text){f.text().then(done,()=>{const r=new FileReader();r.onload=()=>done(r.result);r.onerror=()=>toast(T('Datei konnte nicht gelesen werden.'));r.readAsText(f)});return}}catch(e){}const r=new FileReader();r.onload=()=>done(r.result);r.onerror=()=>toast(T('Datei konnte nicht gelesen werden.'));r.readAsText(f)}
@@ -328,7 +329,7 @@ const views=()=>Object.keys(VW).filter(k=>(M.user.perms||[]).includes(VW[k][0]))
 function navHTML(){const vs=views();return vs.length<2?'':`<nav class="nav">${vs.map(k=>`<button type="button" data-vw="${k}" class="${M.view===k?'on':''}" ${M.view===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${VW[k][2]}</svg>${esc(T(VW[k][1]))}</button>`).join('')}</nav>`}
 function bindNav(){$$('[data-vw]').forEach(b=>b.onclick=()=>{if(M.view===b.dataset.vw)return;M.view=b.dataset.vw;save();render()})}
 const FS={harv:new Set(),spray:new Set()},FI={harv:0,spray:0},FY={};
-const fBlocks=()=>(M.blocks||[]).filter(b=>b.k);
+const fBlocks=()=>M.fb||[];
 const fSel=v=>fBlocks().filter(b=>FS[v].has(b.k));
 const waitOf=(b,d)=>(b.w||[]).filter(w=>w[0]<=d&&w[1]>d).sort((x,y)=>y[1].localeCompare(x[1]))[0];
 const openActs=k=>[...M.queue,...M.sent.flatMap(s=>s.ops).filter(o=>!(M.dec||{})[o.id])].map(o=>o.act).filter(a=>a&&a.k===k);
@@ -422,7 +423,7 @@ function fSt(cid){const c=cellOf(cid);sheet(c.name+' · '+T('Status'),`<div clas
 function openImport(){sheet(T('Datenstand einlesen'),`<label class="b pri filebtn">${esc(T('Paket-Datei wählen'))}<input type="file" id="pf" accept=".json,application/json,text/plain,application/octet-stream,*/*"></label><div class="lab">${esc(T('oder Text einfügen'))}</div><textarea id="pt"></textarea>`,T('Einlesen'),s=>{bindFile($('#pf',s))},s=>{const t=$('#pt',s).value.trim();if(!t)return false;importText(t);return false})}
 function cycleLang(){LANG=LANG==='de'?'it':LANG==='it'?'en':'de';try{localStorage.setItem(LS+'-lang',LANG)}catch(e){}if(M){M.lang=LANG;save()}render()}
 function menu(){sheet(T('Menü'),`${relayUrl()?`<button class="b pri" type="button" id="m0">${esc(T('Jetzt abgleichen'))}</button><button class="b" type="button" id="m5" ${M.queue.length?'':'disabled'}>${esc(T('Als Datei senden'))}</button>`:''}<button class="b" type="button" id="m1">${esc(T('Datenstand einlesen'))}</button><button class="b" type="button" id="m2" ${M.sent.length?'':'disabled'}>${esc(T('Nochmals senden'))}</button><button class="b" type="button" id="m3">${esc(T('Sprache'))}: ${LANG.toUpperCase()}</button><button class="b" type="button" id="m4">${esc(T('Anleitung'))}</button>
- <p class="small muted">${esc(T('Gerät'))}: ${esc(M.user.name)} · ${esc(T('zuletzt eingelesen'))}: ${M.issued?new Date(M.issued).toLocaleString('de-DE'):'–'}</p>`,T('Schließen'),s=>{if($('#m0',s))$('#m0',s).onclick=()=>{closeSheet();autoSync()};if($('#m5',s))$('#m5',s).onclick=()=>{closeSheet();send(false)};$('#m1',s).onclick=openImport;$('#m2',s).onclick=()=>{closeSheet();send(true)};$('#m3',s).onclick=()=>{closeSheet();cycleLang()};$('#m4',s).onclick=guide},()=>true)}
+ <p class="small muted">${esc(T('Gerät'))}: ${esc(M.user.name)} · ${esc(T('zuletzt eingelesen'))}: ${M.issued?new Date(M.issued).toLocaleString('de-DE'):'–'} · Version ${AV}</p>`,T('Schließen'),s=>{if($('#m0',s))$('#m0',s).onclick=()=>{closeSheet();autoSync()};if($('#m5',s))$('#m5',s).onclick=()=>{closeSheet();send(false)};$('#m1',s).onclick=openImport;$('#m2',s).onclick=()=>{closeSheet();send(true)};$('#m3',s).onclick=()=>{closeSheet();cycleLang()};$('#m4',s).onclick=guide},()=>true)}
 
 const GUIDE={de:`<h3>Bereiche</h3><ol><li>Unten zwischen <b>Kühlzellen</b>, <b>Ernte</b> und <b>Spritzung</b> wechseln. Welche Bereiche erscheinen, legt das Büro fest.</li><li>Oben die Zelle oder Tavola wählen oder seitlich wischen.</li></ol>
 <h3>Ernte</h3><ol><li>Den geernteten Block antippen → <b>„Ernte eintragen“</b>.</li><li>Kisten, Durchgang und Ziel wählen → <b>„Ernte buchen“</b>. Bei laufender Wartezeit erscheint eine rote Warnung.</li></ol>
@@ -437,10 +438,10 @@ it:`<h3>Sezioni</h3><ol><li>In basso si passa tra <b>Celle frigo</b>, <b>Raccolt
 function guide(){sheet(T('Anleitung'),`<div class="guide">${GUIDE[LANG==='it'?'it':'de']}</div>`,T('Schließen'),null,()=>true)}
 /* Start */
 try{LANG=localStorage.getItem(LS+'-lang')||((navigator.language||'de').startsWith('it')?'it':'de')}catch(e){}
-storeOK=probe();M=load();if(M&&M.lang)LANG=M.lang;
+storeOK=probe();M=load();if(M&&M.av!==AV){M.standTs='';M.av=AV;save()}if(M&&M.lang)LANG=M.lang;
 {const e=document.getElementById('tpPkg');if(e){try{const P=JSON.parse(e.textContent);if(P&&P.kind&&(!M||!M.user||M.user.id!==P.user.id||String(M.issued||'')<String(P.issued||''))){importText(e.textContent,true)}}catch(x){}}}
 render();
-if(/^https?:/.test(location.protocol)&&'serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js')}catch(e){}}else{const mf=document.getElementById('mf');if(mf)mf.remove()}
+if(/^https?:/.test(location.protocol)&&'serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});let neu=false;const had=!!navigator.serviceWorker.controller;const rl=()=>{if(neu&&!document.querySelector('.sheet')&&!syBusy){neu=false;save();location.reload()}};navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){neu=true;rl()}});setInterval(rl,2000)}catch(e){}}else{const mf=document.getElementById('mf');if(mf)mf.remove()}
 window.addEventListener('pagehide',save);
 addEventListener('online',()=>autoSync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});setInterval(autoSync,30000);setTimeout(autoSync,800);
 </script>
